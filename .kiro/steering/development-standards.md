@@ -67,6 +67,7 @@ tests/
 - `portfolio/`: Risk manager math — position sizing, drawdown calculations, loss limit checks
 - `orders/`: Order validation — any valid signal must produce a valid or explicitly rejected order, never an exception
 - `storage/`: Round-trip serialization of bar data
+- `strategy/`: Testing Mode signal generation — given the same synthetic OHLCV data and parameters, the Strategy_Engine must produce identical signals regardless of active trading mode
 
 ```python
 from hypothesis import given, settings
@@ -121,6 +122,8 @@ def test_risk_1():
 | `SLACK_WEBHOOK_URL` | Slack alert webhook URL (optional) |
 
 The `reporter.daily_report_recipients` and `reporter.trade_notification_recipients` fields (lists of email addresses) live in `config.yaml` — they are not secrets and do not belong in env vars.
+
+The `testing` block (`starting_equity`, `initial_positions`, `data_file`) also lives in `config.yaml`. Testing Mode is activated by `trading_mode: testing` — no env var changes are needed to switch into it.
 
 **`.env` file**: In development, `python-dotenv` loads a `.env` file from the project root. This file is never committed to git. Copy `.env.example` to `.env` and fill in real values.
 

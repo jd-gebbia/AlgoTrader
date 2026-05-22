@@ -10,6 +10,7 @@ A self-hosted algorithmic trading platform designed to run on a home server (Del
 - Enforces risk limits: position sizing, max open positions, and drawdown halt
 - Sends end-of-day email reports and immediate trade fill notifications
 - Exposes a local web dashboard for portfolio monitoring, strategy status, and system health
+- Supports three operating modes: **live** (real orders), **paper** (real data, no real money), and **testing** (synthetic data, hypothetical portfolio, zero external connections)
 
 ## Tech stack
 

@@ -9,6 +9,7 @@ The system is designed to be:
 - **Modular**: each concern is isolated in its own package with a defined interface
 - **Observable**: structured logging and a web dashboard provide full visibility into system state
 - **Recoverable**: persistent job store and database-backed state survive restarts
+- **Safely testable**: a dedicated Testing_Mode allows end-to-end strategy validation against hypothetical portfolios and synthetic data with zero external dependencies
 
 ---
 
@@ -36,7 +37,21 @@ The system is designed to be:
 
 ---
 
-## 3. Component Architecture
+## 3. Operating Modes
+
+The platform supports three mutually exclusive operating modes, set via `trading_mode` in `config.yaml`:
+
+| Mode | Value | Description |
+|---|---|---|
+| **Live** | `live` | Real orders submitted to Alpaca live trading account |
+| **Paper** | `paper` | Real market data, simulated orders, no real money (default) |
+| **Testing** | `testing` | Synthetic/stored OHLCV data, hypothetical portfolio, zero external connections |
+
+**Testing Mode** is the safest mode for validating strategy logic. It requires no API keys, no live data, and sends no emails or alerts. The `Hypothetical_Portfolio` is initialised from `config.yaml` with a configurable starting equity and optional pre-seeded positions. OHLCV data is sourced from a user-supplied CSV file or from data already in the Data_Store.
+
+---
+
+## 4. Component Architecture
 
 ```
 algotrader/
@@ -117,6 +132,7 @@ algotrader/
 - Loads `config.yaml` (or `config.toml`) at startup
 - Validates required fields and types
 - Merges with environment variables loaded by `python-dotenv`
+- Enforces mode safety: prevents `trading_mode: testing` from running when live credentials are present
 
 **`logging_setup/`** — Logging Configuration
 - Configures `structlog` with JSON rendering

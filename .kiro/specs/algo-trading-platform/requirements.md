@@ -25,6 +25,8 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 - **OHLCV**: Open, High, Low, Close, Volume — the standard candlestick data format.
 - **Drawdown**: The peak-to-trough decline in portfolio value expressed as a percentage.
 - **Paper Trading**: Simulated live trading using real market data but no real money.
+- **Testing_Mode**: An isolated execution mode in which strategies are evaluated against synthetic or user-defined hypothetical positions and price data, with no real market data requests, no broker connections, and no external notifications sent. Used to validate strategy logic and system behaviour without any external dependencies.
+- **Hypothetical_Portfolio**: A synthetic portfolio state used exclusively in Testing_Mode, consisting of user-defined starting equity, cash balance, and optionally pre-seeded positions, stored separately from live and paper trading state.
 - **Reporter**: The component responsible for composing and sending scheduled email reports and immediate trade notification emails.
 - **Trade_Notification**: An immediate email sent to all configured recipients when a trade fill is confirmed.
 - **Daily_Report**: A scheduled end-of-day email summarising all trades executed that day, daily P&L, overall portfolio performance, and current drawdown.
@@ -49,6 +51,7 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 8. THE Data_Ingester SHALL support a configurable list of ticker symbols to track, loaded from a configuration file.
 9. WHEN the configured symbol list is empty, THE Data_Ingester SHALL log a warning and exit without making any external requests.
 10. WHEN the configuration file is missing or malformed at startup, THE Data_Ingester SHALL log an error identifying the file path and the specific parse failure, and exit with a non-zero status code.
+11. WHEN Testing_Mode is active, THE Data_Ingester SHALL not make any external data requests and SHALL instead serve OHLCV data exclusively from a user-supplied static data file or from data already present in the Data_Store.
 
 ---
 
@@ -82,6 +85,7 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 5. WHEN insufficient historical data exists to compute a strategy's required indicators for a symbol, THE Strategy_Engine SHALL emit a hold Signal for that symbol and log a warning identifying the symbol and the number of bars available versus required.
 6. THE Strategy_Engine SHALL be extensible so that new strategy types can be added by implementing a defined strategy interface without modifying any existing strategy source files.
 7. WHEN the Strategy_Engine generates a Signal, THE Strategy_Engine SHALL write the Signal to the Data_Store before forwarding it to the Order_Manager. IF the Data_Store write fails, THE Strategy_Engine SHALL not forward the Signal to the Order_Manager and SHALL log the failure.
+8. WHEN Testing_Mode is active, THE Strategy_Engine SHALL evaluate strategies against the hypothetical OHLCV data provided for the test run and SHALL produce Signals in exactly the same format as in live or paper trading mode, allowing strategy logic to be verified without any external data source.
 
 ---
 
@@ -117,6 +121,7 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 7. WHEN an order reaches a terminal state, THE Order_Manager SHALL update the order record in the Data_Store and notify the Portfolio_Manager.
 8. IF the Broker_Adapter returns an error on order submission, THEN THE Order_Manager SHALL log the error including the symbol, order type, quantity, error code, error message, and timestamp; mark the order as failed in the Data_Store; and emit an alert via the Alerter.
 9. IF the Order_Manager fails to receive a status update from the Broker_Adapter after a configurable number of consecutive polling attempts (default: 5), THEN THE Order_Manager SHALL log the polling failure with the order ID and elapsed time, and emit an alert via the Alerter.
+10. WHEN Testing_Mode is active, THE Order_Manager SHALL simulate all order fills against the Hypothetical_Portfolio without contacting the Broker_Adapter, recording fills at the price specified in the test scenario or at the next available price in the hypothetical OHLCV data.
 
 ---
 
@@ -154,6 +159,7 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 9. IF approving a new buy order would cause the number of open positions to exceed the configured maximum, THEN THE Risk_Manager SHALL reject the order and log the rejection with the current position count and the configured limit.
 10. THE Portfolio_Manager SHALL save a daily snapshot of portfolio state to the Data_Store at the configured market session end time.
 11. WHEN the drawdown halt is active and the portfolio Drawdown falls below the configured maximum drawdown threshold, THE Risk_Manager SHALL clear the halt, log the recovery with the current drawdown value, and resume accepting new order submissions.
+12. WHEN Testing_Mode is active, THE Portfolio_Manager SHALL operate exclusively against the Hypothetical_Portfolio state and SHALL not read from or write to the live or paper trading portfolio records in the Data_Store.
 
 ---
 
@@ -209,6 +215,7 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 8. WHEN a user navigates to the Dashboard, THE Dashboard SHALL load the summary page within 3 seconds on the local network.
 9. THE Dashboard SHALL refresh displayed data automatically at a configurable interval between 10 and 3600 seconds (default: 60 seconds) without requiring a full page reload.
 10. THE Dashboard SHALL require a username and password for access. WHEN invalid credentials are submitted, THE Dashboard SHALL display a generic authentication failure message without disclosing which field was incorrect.
+11. WHEN Testing_Mode is active, THE Dashboard SHALL display a clearly visible "TESTING MODE" banner on all pages and SHALL show the Hypothetical_Portfolio state rather than live or paper trading portfolio state.
 
 ---
 
@@ -224,6 +231,7 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 4. IF a required environment variable for a sensitive credential is not set at startup, THEN THE Platform SHALL log an error identifying the missing variable name and exit with a non-zero status code.
 5. WHEN the configuration file is missing at startup, THE Platform SHALL log an error identifying the expected file path and exit with a non-zero status code.
 6. THE Platform SHALL support a dry-run mode, activated via a command-line flag, in which configuration is validated and all components are initialized but no orders are submitted, no broker connections are established, no market data requests are made, and no external notifications are sent.
+7. THE Platform SHALL support Testing_Mode, activated by setting `trading_mode: testing` in the configuration file, which enables strategy evaluation against hypothetical data with no external dependencies. WHEN Testing_Mode is active, THE Platform SHALL log a prominent warning at startup identifying the active mode and the hypothetical starting equity in use.
 
 ---
 
@@ -274,3 +282,24 @@ This document defines the requirements for a self-hosted, at-home algorithmic tr
 6. IF a Trade_Notification email fails to send, THE Reporter SHALL log the failure including the recipient list, order ID, error message, and timestamp, and SHALL retry delivery once after a 30-second delay before logging a final failure and emitting an alert via the Alerter.
 7. THE Reporter SHALL not send a Trade_Notification for orders that reach a cancelled or rejected terminal state; those events are handled by the Alerter under Requirement 9.
 8. WHEN a Trade_Notification is sent successfully, THE Reporter SHALL log the recipient list, order ID, fill price, and send timestamp.
+
+---
+
+### Requirement 15: Testing Mode
+
+**User Story:** As a trader, I want to run the platform in a testing mode using hypothetical positions and synthetic price data, so that I can validate strategy logic and system behaviour end-to-end without connecting to any external services or risking real or paper capital.
+
+#### Acceptance Criteria
+
+1. THE Platform SHALL support a Testing_Mode activated by setting `trading_mode: testing` in the configuration file, in which all components operate against a Hypothetical_Portfolio and synthetic OHLCV data with no external connections of any kind.
+2. WHEN Testing_Mode is active, THE Platform SHALL not establish any broker connections, make any market data API requests, send any emails, or send any Slack notifications.
+3. THE Platform SHALL accept a configurable hypothetical starting equity value (default: $100,000.00; valid range: $1.00–$100,000,000.00) defined in the configuration file under `testing.starting_equity`, used to initialise the Hypothetical_Portfolio at the start of each test run.
+4. THE Platform SHALL accept a configurable set of hypothetical pre-seeded positions defined in the configuration file under `testing.initial_positions`, each specifying symbol, quantity, and average entry price, which are loaded into the Hypothetical_Portfolio at the start of each test run.
+5. THE Platform SHALL accept synthetic OHLCV data for Testing_Mode from a user-supplied CSV file whose path is specified in the configuration file under `testing.data_file`. The CSV SHALL contain columns: symbol, date, open, high, low, close, volume.
+6. IF `testing.data_file` is not specified, THE Platform SHALL use any OHLCV data already present in the Data_Store for the configured symbols as the data source for Testing_Mode.
+7. WHEN Testing_Mode is active, THE Strategy_Engine SHALL evaluate all configured strategies against the synthetic or stored OHLCV data and produce Signals in the same format as live and paper trading modes.
+8. WHEN Testing_Mode is active, THE Order_Manager SHALL simulate fills against the Hypothetical_Portfolio at the next available open price in the synthetic data, applying the configured commission rate.
+9. WHEN Testing_Mode is active, THE Risk_Manager SHALL apply all configured risk limits (position sizing, max positions, drawdown halt) to the Hypothetical_Portfolio in the same way as live and paper trading modes.
+10. WHEN a Testing_Mode run completes, THE Platform SHALL write a test run summary to the Data_Store including: run timestamp, starting equity, ending equity, total return (%), number of signals generated, number of simulated fills, and the final Hypothetical_Portfolio state.
+11. WHEN Testing_Mode is active, THE Dashboard SHALL display a persistent "TESTING MODE" banner on all pages and SHALL display the Hypothetical_Portfolio state and test run summary rather than live or paper trading data.
+12. THE Platform SHALL prevent Testing_Mode from being activated if `trading_mode: live` credentials are present in the environment, logging an error and exiting with a non-zero status code, to prevent accidental misconfiguration.

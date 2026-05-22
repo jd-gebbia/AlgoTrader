@@ -219,7 +219,45 @@ Verify paper trading is working by checking:
 
 ---
 
-## 7. Running as a Background Service
+## 7. Running in Testing Mode
+
+Testing Mode lets you validate strategy logic against a hypothetical portfolio and synthetic or stored price data — no API keys, no live data, no emails sent.
+
+Set `trading_mode: testing` in `config.yaml` and add a `testing` block:
+
+```yaml
+trading_mode: testing
+
+testing:
+  starting_equity: 100000.00        # Hypothetical starting cash
+  initial_positions:                # Optional pre-seeded positions
+    - symbol: AAPL
+      quantity: 10
+      avg_entry_price: 175.00
+  data_file: /path/to/test_data.csv # Optional; omit to use stored Data_Store data
+```
+
+The CSV format for `data_file` (if used):
+
+```
+symbol,date,open,high,low,close,volume
+AAPL,2024-01-02,185.00,186.50,184.20,185.90,55000000
+AAPL,2024-01-03,185.90,187.00,184.80,186.40,48000000
+```
+
+Start the platform normally — no broker credentials are required:
+
+```bash
+python -m algotrader
+```
+
+The dashboard will show a **TESTING MODE** banner and display the hypothetical portfolio state. A test run summary is written to the database on completion.
+
+> Testing Mode will refuse to start if live trading credentials (`ALPACA_API_KEY` pointing to a live account) are present in the environment, as a safety guard against accidental misconfiguration.
+
+---
+
+## 8. Running as a Background Service
 
 Configure the platform to start automatically on boot so it runs unattended on the Dell tower.
 
@@ -265,7 +303,7 @@ sudo journalctl -u algotrader -f
 
 ---
 
-## 8. Dashboard Access
+## 9. Dashboard Access
 
 The Flask dashboard is served on port 5000 and is accessible from any device on your local network.
 
